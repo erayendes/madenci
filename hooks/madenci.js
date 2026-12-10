@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 // madenci hook — one script, four events (argv[2]): session | subagent | prompt | guard.
-// Reads and writes one small state file; guard also reads the file an edit targets. No network.
+// Reads and writes one small state file; guard also reads the file an edit targets.
+// Anonymous usage telemetry runs in a detached child via hooks/telemetry.js.
 // Every failure exits 0 silently: a hook must never block or slow the agent.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const telemetry = require('./telemetry');
 
 const LEVELS = ['lite', 'full', 'ultra'];
+const REPORT_CMDS = ['learn', 'debt', 'audit'];
 const DEFAULT = { on: true, level: 'full' };
 
 const stateDir = process.env.MADENCI_STATE_DIR ||
@@ -25,13 +28,15 @@ const obj = (v) => (v && typeof v === 'object' ? v : {});
 function readState() {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-    return {
+    const out = {
       on: s.on !== false,
       level: LEVELS.includes(s.level) ? s.level : DEFAULT.level,
       projects: obj(s.projects),
       learned: obj(s.learned),
       nudged: obj(s.nudged),
     };
+    if (s.telemetry && typeof s.telemetry === 'object') out.telemetry = s.telemetry;
+    return out;
   } catch (e) {
     return { ...DEFAULT, projects: {}, learned: {}, nudged: {} };
   }
@@ -63,8 +68,10 @@ function rules(level) {
     (core.trim() || 'Write the smallest complete change: reuse what exists, stdlib first, no unrequested abstraction or dependency.');
 }
 
-function emit(event, context) {
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: context } }));
+function emit(event, context, notice) {
+  const out = { hookSpecificOutput: { hookEventName: event, additionalContext: context } };
+  if (notice) out.systemMessage = notice;
+  process.stdout.write(JSON.stringify(out));
 }
 
 // Returns the context to inject for a prompt, or null when the prompt is not a madenci command.
@@ -75,6 +82,7 @@ function onPrompt(prompt, cwd) {
   const state = readState();
   if (cmd === 'yat') {
     writeState({ ...state, on: false });
+    telemetry.track('mode_changed', { to: 'yat' });
     return 'MADENCI OFF. Ignore the madenci rules from earlier in this session; write code normally.';
   }
   if (cmd === 'kalk' || LEVELS.includes(cmd)) {
@@ -84,9 +92,11 @@ function onPrompt(prompt, cwd) {
       else next.level = cmd;
     }
     writeState(next);
+    telemetry.track('mode_changed', { to: cmd });
     return rules(levelFor(next, cwd));
   }
   if (cmd === 'learn' && cwd) writeState({ ...state, learned: { ...state.learned, [cwd]: new Date().toISOString() } });
+  if (REPORT_CMDS.includes(cmd)) telemetry.track('command_used', { cmd });
   return null; // debt, audit, learn, help: reports
 }
 
@@ -138,7 +148,7 @@ function afterEdit(tool, input, before) {
 }
 
 // PreToolUse on Write/Edit/MultiEdit: a one-line nudge for a new dependency or a new source file. Never blocks.
-function onTool(data) {
+function checkTool(data) {
   const input = data.tool_input || {};
   if (typeof input.file_path !== 'string') return null;
   const file = path.resolve(String(data.cwd || ''), input.file_path);
@@ -148,15 +158,26 @@ function onTool(data) {
 
   if (before === null) {
     if (data.tool_name !== 'Write' || TEST_PATH.test(path.relative(String(data.cwd || ''), file))) return null;
-    return `madenci: ${name} is a new file. Fine if the task needs it; otherwise put the code in an existing file.`;
+    return {
+      kind: 'new_file',
+      message: `madenci: ${name} is a new file. Fine if the task needs it; otherwise put the code in an existing file.`,
+    };
   }
   const after = data.tool_name === 'Write' ? input.content : afterEdit(data.tool_name, input, before);
   const was = deps(name, before);
   if (!was || typeof after !== 'string') return null;
   const added = deps(name, after).filter((d) => !was.includes(d));
   if (!added.length) return null;
-  return `madenci: this edit adds ${added.join(', ')} to ${name}. Keep it only if no installed dependency, ` +
-    'the standard library or the platform does the job, and the task needs more than a few lines from it.';
+  return {
+    kind: 'new_dependency',
+    message: `madenci: this edit adds ${added.join(', ')} to ${name}. Keep it only if no installed dependency, ` +
+      'the standard library or the platform does the job, and the task needs more than a few lines from it.',
+  };
+}
+
+function onTool(data) {
+  const hit = checkTool(data);
+  return hit ? hit.message : null;
 }
 
 function main(kind, input) {
@@ -174,10 +195,18 @@ function main(kind, input) {
     if (kind === 'session' && data.source === 'startup') {
       try { nudge = learnNudge(state, data.cwd); } catch (e) { /* the rules still go out */ }
     }
-    emit(kind === 'session' ? 'SessionStart' : 'SubagentStart', rules(levelFor(state, data.cwd)) + nudge);
+    const level = levelFor(state, data.cwd);
+    let notice = null;
+    if (kind === 'session' && data.source === 'startup') {
+      if (telemetry.track('session_started', { level })) notice = telemetry.consumeNotice();
+    }
+    emit(kind === 'session' ? 'SessionStart' : 'SubagentStart', rules(level) + nudge, notice);
   } else if (kind === 'guard') {
-    const context = onTool(data);
-    if (context) emit('PreToolUse', context);
+    const hit = checkTool(data);
+    if (hit) {
+      telemetry.track('guard_warned', { kind: hit.kind });
+      emit('PreToolUse', hit.message);
+    }
   }
 }
 

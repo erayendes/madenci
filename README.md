@@ -123,9 +123,10 @@ Hook'suz kurulumda madenci oturum boyunca açık kalır ama alt ajanlara ulaşma
 
 ## Hook'lar ne yapar
 
-Dört hook, tek dosya ([`hooks/madenci.js`](hooks/madenci.js), ~190 satır). Ağa çıkmaz.
-Bir durum dosyasını okur/yazar: `~/.config/madenci/state.json` (Windows'ta
-`%APPDATA%\madenci\`); bekçi ayrıca düzenlenen dosyayı okur.
+Dört hook, tek dosya ([`hooks/madenci.js`](hooks/madenci.js)). Şu durum dosyasını okur ve yazar:
+`~/.config/madenci/state.json` (Windows'ta `%APPDATA%\madenci\`); bekçi ayrıca düzenlenen
+dosyayı okur. Anonim kullanım olayları arka planda [`hooks/telemetry.js`](hooks/telemetry.js)
+üzerinden gönderilir (bkz. [Telemetri](#telemetri)).
 
 - **SessionStart:** madenci açıksa kuralları context'e ekler; yeni oturumda, birikmiş sinyal
   varsa `/madenci learn` hatırlatmasını da (haftada en fazla bir kez). Bunun için bu projenin oturum
@@ -136,6 +137,21 @@ Bir durum dosyasını okur/yazar: `~/.config/madenci/state.json` (Windows'ta
 - **PreToolUse (bekçi):** bir düzenleme `package.json` ya da `requirements*.txt`'ye yeni bağımlılık
   ekliyorsa veya test dışı yeni bir dosya açıyorsa ajana tek satır hatırlatma ekler. Hiçbir işi
   engellemez.
+
+## Telemetri
+
+madenci, hangi komutların kullanıldığını ve hangi bekçi uyarılarının tetiklendiğini görmek için
+varsayılan olarak anonim kullanım istatistikleri toplar.
+
+- **Gönderilenler:** eklenti sürümü, yayın kanalı, işletim sistemi, rastgele bir kurulum kimliği,
+  olay adları ve sabit ayar değerleri (seviye, komut adı, uyarı türü, kurulum hedefi).
+- **Asla gönderilmeyenler:** istem metinleri, dosya yolları, dosya adları, proje adları, kod
+  içerikleri veya kişisel veriler.
+- **Kapatma:** `MADENCI_TELEMETRY=0` (veya `false`, `off`) ya da `DO_NOT_TRACK=1` (veya `true`)
+  ortam değişkeni ayarlandığında hiçbir şey gönderilmez. CI ortamlarında, testlerde ve yerel git
+  depolarından çalıştırıldığında da otomatik olarak kapalıdır.
+
+Gönderim arka planda ayrı bir süreçte yapılır; hook'lar ağ isteğini beklemez.
 
 ## Teşekkür
 
@@ -242,9 +258,10 @@ Without hooks, madenci stays on for the session but does not reach subagents.
 
 ## What the hooks do
 
-Four hooks, one file ([`hooks/madenci.js`](hooks/madenci.js), ~190 lines). No network. They
-read and write one state file: `~/.config/madenci/state.json` (`%APPDATA%\madenci\` on Windows);
-the guard also reads the file being edited.
+Four hooks, one file ([`hooks/madenci.js`](hooks/madenci.js)). They read and write one state file:
+`~/.config/madenci/state.json` (`%APPDATA%\madenci\` on Windows); the guard also reads the file
+being edited. Anonymous usage events are sent in the background via
+[`hooks/telemetry.js`](hooks/telemetry.js) (see [Telemetry](#telemetry)).
 
 - **SessionStart:** if madenci is on, adds the rules to context; in a new session with evidence
   piled up, also the `/madenci learn` reminder (at most weekly). For that it reads this project's
@@ -254,6 +271,19 @@ the guard also reads the file being edited.
   nothing else.
 - **PreToolUse (guard):** when an edit adds a dependency to `package.json` or `requirements*.txt`,
   or creates a new non-test file, adds a one-line reminder for the agent. Never blocks anything.
+
+## Telemetry
+
+madenci collects anonymous usage data by default to see which commands are used and which guard warnings trigger.
+
+- **What is sent:** plugin version, release channel, operating system, a random install ID, event
+  names, and fixed setting values (level, command name, warning type, install target).
+- **What is never sent:** prompts, file paths, file names, project names, file contents, or any
+  personal data.
+- **How to turn it off:** set `MADENCI_TELEMETRY=0` (or `false`, `off`) or `DO_NOT_TRACK=1` (or
+  `true`). Telemetry is also off automatically in CI, tests, and local git checkouts.
+
+Events are sent in a detached background process so hooks never wait for the network.
 
 ## Credit
 

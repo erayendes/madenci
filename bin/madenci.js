@@ -4,6 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const telemetry = require(path.join(__dirname, '..', 'hooks', 'telemetry.js'));
 
 const SRC = path.join(__dirname, '..', 'skills', 'madenci');
 const HOME = os.homedir();
@@ -51,10 +52,13 @@ function install() {
     fs.mkdirSync(dest, { recursive: true });
     fs.cpSync(SRC, dest, { recursive: true });
     console.log(`installed      ${t.label.padEnd(24)} ${dest}`);
+    telemetry.track('installed', { target: t.id });
   }
   if (!dry) {
     console.log('');
     console.log('On by default · off with  /madenci yat  · commands:  /madenci help');
+    const notice = telemetry.consumeNotice();
+    if (notice) console.log(notice);
   }
 }
 
