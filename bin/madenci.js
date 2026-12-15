@@ -57,8 +57,6 @@ function install() {
   if (!dry) {
     console.log('');
     console.log('On by default · off with  /madenci yat  · commands:  /madenci help');
-    const notice = telemetry.consumeNotice();
-    if (notice) console.log(notice);
   }
 }
 

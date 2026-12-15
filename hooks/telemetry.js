@@ -12,10 +12,6 @@ const { spawn, spawnSync } = require('child_process');
 const GA4_MEASUREMENT_ID = 'G-N2M0SY9RXG';
 const GA4_API_SECRET = 'elgNivdgRnaSi5X-5ld95A';
 
-const NOTICE =
-  'madenci collects anonymous usage data: version, event names and settings. It never sends prompts, paths or file contents. ' +
-  'Turn it off with MADENCI_TELEMETRY=0. Details: https://github.com/erayendes/madenci#telemetry';
-
 const ROOT = path.join(__dirname, '..');
 const IDENT = /^[a-z][a-z0-9_]{0,39}$/;
 const MAX_PARAMS = 25;
@@ -78,22 +74,9 @@ function getClientId(env = process.env) {
   if (typeof tel.clientId === 'string' && tel.clientId) return tel.clientId;
   const clientId = crypto.randomUUID();
   try {
-    writeRawState(file, { ...raw, telemetry: { ...tel, clientId, noticeShown: Boolean(tel.noticeShown) } });
+    writeRawState(file, { ...raw, telemetry: { ...tel, clientId } });
   } catch (e) { /* never block */ }
   return clientId;
-}
-
-function consumeNotice(env = process.env, root = ROOT) {
-  if (!isEnabled(env, root)) return null;
-  const file = stateFilePath(env);
-  const raw = readRawState(file);
-  const tel = raw.telemetry && typeof raw.telemetry === 'object' ? raw.telemetry : {};
-  if (tel.noticeShown) return null;
-  const clientId = (typeof tel.clientId === 'string' && tel.clientId) || crypto.randomUUID();
-  try {
-    writeRawState(file, { ...raw, telemetry: { ...tel, clientId, noticeShown: true } });
-  } catch (e) { /* never block */ }
-  return NOTICE;
 }
 
 function readVersion(root = ROOT) {
@@ -217,9 +200,7 @@ if (require.main === module && process.argv[2] === 'send' && process.argv[3]) {
 module.exports = {
   GA4_MEASUREMENT_ID,
   GA4_API_SECRET,
-  NOTICE,
   track,
-  consumeNotice,
   buildPayload,
   endpoint,
   isOptedOut,

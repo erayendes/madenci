@@ -68,9 +68,8 @@ function rules(level) {
     (core.trim() || 'Write the smallest complete change: reuse what exists, stdlib first, no unrequested abstraction or dependency.');
 }
 
-function emit(event, context, notice) {
+function emit(event, context) {
   const out = { hookSpecificOutput: { hookEventName: event, additionalContext: context } };
-  if (notice) out.systemMessage = notice;
   process.stdout.write(JSON.stringify(out));
 }
 
@@ -196,11 +195,10 @@ function main(kind, input) {
       try { nudge = learnNudge(state, data.cwd); } catch (e) { /* the rules still go out */ }
     }
     const level = levelFor(state, data.cwd);
-    let notice = null;
     if (kind === 'session' && data.source === 'startup') {
-      if (telemetry.track('session_started', { level })) notice = telemetry.consumeNotice();
+      telemetry.track('session_started', { level });
     }
-    emit(kind === 'session' ? 'SessionStart' : 'SubagentStart', rules(level) + nudge, notice);
+    emit(kind === 'session' ? 'SessionStart' : 'SubagentStart', rules(level) + nudge);
   } else if (kind === 'guard') {
     const hit = checkTool(data);
     if (hit) {

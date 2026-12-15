@@ -8,8 +8,7 @@
   - `GA4_MEASUREMENT_ID = "G-N2M0SY9RXG"`
   - `GA4_API_SECRET`: the constant in `hooks/telemetry.js`
 - **Non-blocking delivery:** `track(name, params)` builds the payload, base64-encodes it, spawns a detached child (`process.execPath hooks/telemetry.js send <base64>`, `stdio: 'ignore'`, `detached: true`, `child.unref()`), and returns immediately. The child runs one `fetch` with `AbortSignal.timeout(1500)`, swallows all errors, and exits 0.
-- **State and identity:** `client_id` is a random UUID (`crypto.randomUUID()`) stored under `telemetry.clientId` in the existing state file (`~/.config/madenci/state.json`, `%APPDATA%\madenci\state.json` on Windows, or `$MADENCI_STATE_DIR/state.json`). First-run notice visibility is stored in `telemetry.noticeShown` in the same file.
-- **First-run notice:** shown once per machine when telemetry is enabled — in Claude Code via the hook JSON `systemMessage` field on the first `session_started` event that sends, or to stdout on `npx madenci install`. Never shown when telemetry is disabled.
+- **State and identity:** `client_id` is a random UUID (`crypto.randomUUID()`) stored under `telemetry.clientId` in the existing state file (`~/.config/madenci/state.json`, `%APPDATA%\madenci\state.json` on Windows, or `$MADENCI_STATE_DIR/state.json`).
 
 ## Common parameters and limits
 
@@ -36,8 +35,8 @@ Validation enforced in `buildPayload()`:
 
 | Variable / Condition | Effect |
 |---|---|
-| `MADENCI_TELEMETRY=0 \| false \| off` | Disables telemetry completely (wins over everything, including debug). No state write, no spawn, no notice. |
-| `DO_NOT_TRACK=1 \| true` | Disables telemetry completely (wins over everything, including debug). No state write, no spawn, no notice. |
+| `MADENCI_TELEMETRY=0 \| false \| off` | Disables telemetry completely (wins over everything, including debug). No state write, no spawn. |
+| `DO_NOT_TRACK=1 \| true` | Disables telemetry completely (wins over everything, including debug). No state write, no spawn. |
 | `CI` (any non-empty value) | Treated as non-user; telemetry disabled. |
 | `NODE_ENV=test` | Treated as non-user; telemetry disabled. |
 | `NODE_TEST_CONTEXT` (set by `node --test`) | Treated as non-user; telemetry disabled. |

@@ -1,5 +1,5 @@
 'use strict';
-// Verifies GA4 Measurement Protocol telemetry gating, payload limits, first-run notice,
+// Verifies GA4 Measurement Protocol telemetry gating, payload limits,
 // hook events and CLI install events without touching the network.
 
 const test = require('node:test');
@@ -183,18 +183,18 @@ test('not-a-user rules (CI, NODE_ENV=test, NODE_TEST_CONTEXT, git checkout) send
   assert.equal(fs.existsSync(gitOut), false);
 });
 
-test('hooks send exact events, show notice once, and stay quiet when nothing happens', async () => {
+test('hooks send exact events and stay quiet when nothing happens', async () => {
   const pkg = makeInstalledCopy();
   const stateDir = tmp('madenci-state-');
   const outFile = path.join(stateDir, 'events.jsonl');
   const env = { MADENCI_TELEMETRY_OUT: outFile };
 
-  // 1. First session startup: sends session_started + shows notice in systemMessage
+  // 1. First session startup: sends session_started
   const s1 = runHook(pkg, 'session', stateDir, { source: 'startup', cwd: stateDir }, env);
   assert.equal(s1.hookSpecificOutput.hookEventName, 'SessionStart');
-  assert.equal(s1.systemMessage, telemetry.NOTICE);
+  assert.equal(s1.systemMessage, undefined);
 
-  // 2. Second session startup: sends session_started, no second notice
+  // 2. Second session startup: sends session_started
   const s2 = runHook(pkg, 'session', stateDir, { source: 'startup', cwd: stateDir }, env);
   assert.equal(s2.systemMessage, undefined);
 
@@ -262,7 +262,7 @@ test('hooks send exact events, show notice once, and stay quiet when nothing hap
 
   const state = JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8'));
   assert.equal(state.telemetry.clientId, [...ids][0]);
-  assert.equal(state.telemetry.noticeShown, true);
+  assert.equal(state.telemetry.noticeShown, undefined);
 
   const summary = finalEvents.map((e) => {
     const ev = e.events[0];
@@ -298,7 +298,7 @@ test('hooks send exact events, show notice once, and stay quiet when nothing hap
   assert.equal(rawAll.includes(stateDir), false);
 });
 
-test('CLI install sends installed {target}, shows notice once, and respects dry-run and opt-out', async () => {
+test('CLI install sends installed {target} and respects dry-run and opt-out', async () => {
   const pkg = makeInstalledCopy();
   const home = tmp('madenci-home-');
   const stateDir = tmp('madenci-cli-state-');
@@ -310,18 +310,15 @@ test('CLI install sends installed {target}, shows notice once, and respects dry-
     encoding: 'utf8',
   });
 
-  // Dry run sends nothing and prints no notice
-  const dryOut = runCli(['install', '--dry-run', '--only', 'claude']);
-  assert.equal(dryOut.includes(telemetry.NOTICE), false);
+  // Dry run sends nothing
+  runCli(['install', '--dry-run', '--only', 'claude']);
   assert.equal(fs.existsSync(outFile), false);
 
-  // Real install to two targets prints notice once and sends two installed events
-  const firstOut = runCli(['install', '--only', 'claude,codex']);
-  assert.equal(firstOut.split(telemetry.NOTICE).length - 1, 1);
+  // Real install to two targets sends two installed events
+  runCli(['install', '--only', 'claude,codex']);
 
-  // Second install prints no notice and sends one installed event
-  const secondOut = runCli(['install', '--only', 'cursor']);
-  assert.equal(secondOut.includes(telemetry.NOTICE), false);
+  // Second install sends one installed event
+  runCli(['install', '--only', 'cursor']);
 
   const events = await waitForCount(outFile, 3);
   await new Promise((r) => setTimeout(r, 150));
@@ -336,10 +333,10 @@ test('CLI install sends installed {target}, shows notice once, and respects dry-
     ]
   );
 
-  // Opt-out on fresh state dir: no notice, no events
+  // Opt-out on fresh state dir: no events
   const optState = tmp('madenci-opt-state-');
   const optOutFile = path.join(optState, 'events.jsonl');
-  const optStdout = execFileSync(process.execPath, [bin, 'install', '--only', 'claude'], {
+  execFileSync(process.execPath, [bin, 'install', '--only', 'claude'], {
     env: cleanUserEnv({
       HOME: home,
       MADENCI_STATE_DIR: optState,
@@ -348,6 +345,5 @@ test('CLI install sends installed {target}, shows notice once, and respects dry-
     }),
     encoding: 'utf8',
   });
-  assert.equal(optStdout.includes(telemetry.NOTICE), false);
   assert.equal(fs.existsSync(optOutFile), false);
 });
