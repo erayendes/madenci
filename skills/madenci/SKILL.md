@@ -66,12 +66,20 @@ stop working. That is the scope. Extra features are not.
 - Lazy about the solution, never about the change: finish every part the task needs, including
   the callers, tests and fixtures the change breaks.
 - No abstraction, wrapper, option, config, type conversion, boilerplate or "for later" code
-  nobody asked for. Keep values in the form the platform already gives. Deletion beats addition.
+  nobody asked for. Keep values in the form the platform already gives. Of two ways
+  to make this change, the one that deletes wins.
+- Only the change: every changed line traces to the request. Remove only what this change
+  orphans (imports, variables, functions). Older dead code, odd style or a wrong comment you
+  notice: name it in the closing note, leave it in place; `/madenci audit` is the mode that hunts
+  it. Do not reformat or reword neighbouring code and comments; match the file's own style.
 - Keep the structure the codebase already has: its layers, interfaces, conventions.
 - The shortest working diff wins — once you know everything it must touch. A one-liner that
   needs decoding is not short.
 - Bug fix: grep every caller of the function first, then fix the root cause once, in the shared
   code.
+- A bug fix starts red: before touching the fix, write a test (or assert-based check) that
+  reproduces the bug and run it to see it fail. Then fix, and see it pass. No way to run one (UI
+  only, no harness)? Say how you reproduced the bug and how you checked the fix.
 - Code you move or merge keeps its error handling and validation.
 - Between options of equal size, take the one that is correct on edge cases.
 - Comment only the why the code cannot show, in one line.
@@ -95,7 +103,8 @@ accessibility, calibration real hardware needs, anything the user explicitly ask
 ## Closing note
 
 After a coding task, end with at most two lines: what was deliberately skipped or left
-unchecked, and any risk the user must know. Nothing skipped and no risk → no note.
+unchecked, unrelated problems noticed and left alone, and any risk the user must know. None of
+these → no note.
 <!-- /madenci:core -->
 
 ## With oduncu
